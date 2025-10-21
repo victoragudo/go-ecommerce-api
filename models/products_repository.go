@@ -25,14 +25,6 @@ func NewProductsRepository(db *gorm.DB) *ProductsRepository {
 	}
 }
 
-func (r *ProductsRepository) GetAllProducts(ctx context.Context) ([]Product, error) {
-	var products []Product
-	if err := r.db.WithContext(ctx).Preload("Variants").Preload("Category").Find(&products).Error; err != nil {
-		return nil, apperrors.NewDatabaseError("failed to fetch all products", err)
-	}
-	return products, nil
-}
-
 func (r *ProductsRepository) GetProducts(ctx context.Context, filter ProductFilter) ([]Product, error) {
 	var products []Product
 	query := r.db.WithContext(ctx).Preload("Category")
@@ -87,25 +79,6 @@ func (r *ProductsRepository) GetProductsWithCount(ctx context.Context, filter Pr
 	}
 
 	return products, count, nil
-}
-
-func (r *ProductsRepository) CountProducts(ctx context.Context, filter ProductFilter) (int64, error) {
-	var count int64
-	query := r.db.WithContext(ctx).Model(&Product{})
-
-	if filter.CategoryCode != "" {
-		query = query.Joins("JOIN categories ON products.category_id = categories.id").
-			Where("categories.code = ?", filter.CategoryCode)
-	}
-
-	if filter.PriceLessThan != nil {
-		query = query.Where("products.price < ?", *filter.PriceLessThan)
-	}
-
-	if err := query.Count(&count).Error; err != nil {
-		return 0, apperrors.NewDatabaseError("failed to count products", err)
-	}
-	return count, nil
 }
 
 func (r *ProductsRepository) GetProductByCode(ctx context.Context, code string) (*Product, error) {

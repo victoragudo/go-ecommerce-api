@@ -13,10 +13,8 @@ import (
 
 type ProductsRepositoryInterface interface {
 	GetProducts(ctx context.Context, filter models.ProductFilter) ([]models.Product, error)
-	CountProducts(ctx context.Context, filter models.ProductFilter) (int64, error)
 	GetProductsWithCount(ctx context.Context, filter models.ProductFilter) ([]models.Product, int64, error)
 	GetProductByCode(ctx context.Context, code string) (*models.Product, error)
-	GetAllProducts(ctx context.Context) ([]models.Product, error)
 }
 
 type Response struct {

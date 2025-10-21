@@ -35,26 +35,17 @@ type MockProductsRepository struct {
 	LastCode   string
 }
 
-func (m *MockProductsRepository) GetProducts(ctx context.Context, filter models.ProductFilter) ([]models.Product, error) {
+func (m *MockProductsRepository) GetProducts(_ context.Context, filter models.ProductFilter) ([]models.Product, error) {
 	m.LastFilter = filter
 	return m.GetProductsResult, m.GetProductsError
 }
 
-func (m *MockProductsRepository) CountProducts(ctx context.Context, filter models.ProductFilter) (int64, error) {
-	m.LastFilter = filter
-	return m.CountProductsResult, m.CountProductsError
-}
-
-func (m *MockProductsRepository) GetProductByCode(ctx context.Context, code string) (*models.Product, error) {
+func (m *MockProductsRepository) GetProductByCode(_ context.Context, code string) (*models.Product, error) {
 	m.LastCode = code
 	return m.GetProductByCodeResult, m.GetProductByCodeError
 }
 
-func (m *MockProductsRepository) GetAllProducts(ctx context.Context) ([]models.Product, error) {
-	return m.GetAllProductsResult, m.GetAllProductsError
-}
-
-func (m *MockProductsRepository) GetProductsWithCount(ctx context.Context, filter models.ProductFilter) ([]models.Product, int64, error) {
+func (m *MockProductsRepository) GetProductsWithCount(_ context.Context, filter models.ProductFilter) ([]models.Product, int64, error) {
 	m.LastFilter = filter
 	if m.CountProductsError != nil {
 		return nil, 0, m.CountProductsError
