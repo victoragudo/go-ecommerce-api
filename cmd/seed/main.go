@@ -1,39 +1,40 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/joho/godotenv"
-
-	"github.com/mytheresa/go-hiring-challenge/app/database"
+	"github.com/victoragudo/go-ecommerce-api/app/database"
+	"github.com/victoragudo/go-ecommerce-api/pkg/logger"
 )
 
 func main() {
-	// Load environment variables from .env file
+	logger.Init()
+
 	if err := godotenv.Load(".env"); err != nil {
-		log.Fatalf("Error loading .env file: %s", err)
+		slog.Error("Error loading .env file", "error", err)
+		os.Exit(1)
 	}
 
-	// Initialize database connection
-	db, close := database.New(
+	db, closeFunc := database.New(
 		os.Getenv("POSTGRES_USER"),
 		os.Getenv("POSTGRES_PASSWORD"),
 		os.Getenv("POSTGRES_DB"),
 		os.Getenv("POSTGRES_PORT"),
 	)
-	defer close()
+	defer closeFunc()
 
 	dir := os.Getenv("POSTGRES_SQL_DIR")
 	files, err := os.ReadDir(dir)
 	if err != nil {
-		log.Fatalf("reading directory failed: %v", err)
+		slog.Error("reading directory failed", "error", err)
+		os.Exit(1)
 	}
 
-	// Filter and sort .sql files
 	var sqlFiles []os.DirEntry
 	for _, file := range files {
 		if !file.IsDir() && strings.HasSuffix(file.Name(), ".sql") {
@@ -49,15 +50,16 @@ func main() {
 
 		content, err := os.ReadFile(path)
 		if err != nil {
-			log.Printf("reading file %s failed: %v", file.Name(), err)
+			slog.Error("reading file failed", "file", file.Name(), "error", err)
+			continue
 		}
 
 		sql := string(content)
 		if err := db.Exec(sql).Error; err != nil {
-			log.Printf("executing %s failed: %v", file.Name(), err)
+			slog.Error("executing sql failed", "file", file.Name(), "error", err)
 			return
 		}
 
-		log.Printf("Executed %s successfully\n", file.Name())
+		slog.Info("Executed SQL file successfully", "file", file.Name())
 	}
 }

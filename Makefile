@@ -1,6 +1,9 @@
 tidy ::
 	@go mod tidy && go mod vendor
 
+env ::
+	@cp .env.example .env
+
 seed ::
 	@go run cmd/seed/main.go
 

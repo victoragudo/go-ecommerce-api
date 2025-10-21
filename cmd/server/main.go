@@ -2,64 +2,95 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/joho/godotenv"
-	"github.com/mytheresa/go-hiring-challenge/app/catalog"
-	"github.com/mytheresa/go-hiring-challenge/app/database"
-	"github.com/mytheresa/go-hiring-challenge/models"
+	"github.com/victoragudo/go-ecommerce-api/app/catalog"
+	"github.com/victoragudo/go-ecommerce-api/app/categories"
+	"github.com/victoragudo/go-ecommerce-api/app/database"
+	"github.com/victoragudo/go-ecommerce-api/app/health"
+	"github.com/victoragudo/go-ecommerce-api/models"
+	"github.com/victoragudo/go-ecommerce-api/pkg/logger"
+	"github.com/victoragudo/go-ecommerce-api/pkg/middleware"
 )
 
 func main() {
-	// Load environment variables from .env file
+	logger.Init()
+
 	if err := godotenv.Load(".env"); err != nil {
-		log.Fatalf("Error loading .env file: %s", err)
+		slog.Error("Error loading .env file", "error", err)
+		os.Exit(1)
 	}
 
-	// signal handling for graceful shutdown
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// Initialize database connection
-	db, close := database.New(
+	db, closeFunc := database.New(
 		os.Getenv("POSTGRES_USER"),
 		os.Getenv("POSTGRES_PASSWORD"),
 		os.Getenv("POSTGRES_DB"),
 		os.Getenv("POSTGRES_PORT"),
 	)
-	defer close()
+	defer closeFunc()
 
-	// Initialize handlers
 	prodRepo := models.NewProductsRepository(db)
 	cat := catalog.NewCatalogHandler(prodRepo)
 
-	// Set up routing
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /catalog", cat.HandleGet)
+	catRepo := models.NewCategoriesRepository(db)
+	catHandler := categories.NewCategoriesHandler(catRepo)
 
-	// Set up the HTTP server
+	healthHandler := health.NewHealthHandler(db)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", healthHandler.HandleHealth)
+	mux.HandleFunc("GET /ready", healthHandler.HandleReady)
+	mux.HandleFunc("GET /catalog", cat.HandleGet)
+	mux.HandleFunc("GET /catalog/{code}", cat.HandleGetByCode)
+	mux.HandleFunc("GET /categories", catHandler.HandleGet)
+	mux.HandleFunc("POST /categories", catHandler.HandlePost)
+
+	handler := middleware.Recovery(mux)
+	handler = middleware.RequestID(handler)
+	handler = middleware.Logging(handler)
+	handler = middleware.Timeout(30 * time.Second)(handler)
+
 	srv := &http.Server{
 		Addr:    fmt.Sprintf("localhost:%s", os.Getenv("HTTP_PORT")),
-		Handler: mux,
+		Handler: handler,
 	}
 
-	// Start the server
+	fmt.Println("\nAvailable endpoints:")
+	fmt.Println("  GET  /health          - Health check endpoint")
+	fmt.Println("  GET  /ready           - Readiness check endpoint")
+	fmt.Println("  GET  /catalog         - Get all products")
+	fmt.Println("  GET  /catalog/{code}  - Get product by code")
+	fmt.Println("  GET  /categories      - Get all categories")
+	fmt.Println("  POST /categories      - Create new category")
+	fmt.Println()
+
 	go func() {
-		log.Printf("Starting server on http://%s", srv.Addr)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Server failed: %s", err)
+		slog.Info("Starting server", "addr", srv.Addr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("Server failed", "error", err)
+			os.Exit(1)
 		}
 
-		log.Println("Server stopped gracefully")
+		slog.Info("Server stopped gracefully")
 	}()
 
 	<-ctx.Done()
-	log.Println("Shutting down server...")
-	srv.Shutdown(ctx)
+	slog.Info("Shutting down server...")
+	err := srv.Shutdown(ctx)
+	if err != nil {
+		slog.Error("Server shutdown failed", "error", err)
+		os.Exit(1)
+	}
 	stop()
 }
